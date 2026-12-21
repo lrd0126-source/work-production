@@ -1,0 +1,52 @@
+{
+  "version": 2,
+  "saved_at": "2026-11-17T15:49:10",
+  "note": "다른 PC에서도 이 파일을 프로그램 폴더에 두면 다시 등록할 필요가 없습니다.",
+  "steps": {
+    "production": {
+      "control_type": "Hyperlink",
+      "name": "PRODUCTION",
+      "automation_id": ""
+    },
+    "planning_section": {
+      "control_type": "Hyperlink",
+      "name": "계획정보",
+      "automation_id": ""
+    },
+    "plan_menu": {
+      "control_type": "Hyperlink",
+      "name": "라인별생산계획정보",
+      "automation_id": ""
+    },
+    "plan_line": {
+      "control_type": "ComboBox",
+      "name": "",
+      "automation_id": "line"
+    },
+    "plan_save": {
+      "control_type": "Group",
+      "name": "계획일 LINE SUM FACTORY   20261117 1공장",
+      "automation_id": ""
+    },
+    "stock_menu": {
+      "control_type": "Hyperlink",
+      "name": "라인별생산계획(NEW)",
+      "automation_id": ""
+    },
+    "stock_s2": {
+      "control_type": "CheckBox",
+      "name": "",
+      "automation_id": "CHK"
+    },
+    "stock_s7": {
+      "control_type": "CheckBox",
+      "name": "",
+      "automation_id": "CHK"
+    },
+    "stock_save": {
+      "control_type": "Hyperlink",
+      "name": "누락된 이미지 설명을 확인하려면 컨텍스트 메뉴를 여세요.",
+      "automation_id": ""
+    }
+  }
+}

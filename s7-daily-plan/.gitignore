@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.bak
+받은자료/
+진단/
+경로설정.json
+네이트온_인식기록.json
+오류기록.txt
+.env*
