@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+오류기록.txt
+.env*
