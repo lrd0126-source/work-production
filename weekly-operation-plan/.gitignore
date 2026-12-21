@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+작성결과/
+오류기록.txt
+.env
+*.pem
+*.key
