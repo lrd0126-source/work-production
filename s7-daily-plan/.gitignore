@@ -6,3 +6,8 @@ __pycache__/
 네이트온_인식기록.json
 오류기록.txt
 .env*
+
+# 명시적으로 보관한 스냅샷만 추적
+!history/*.bak
+!diagnostics/오류기록.txt
+!diagnostics/네이트온_인식기록.json

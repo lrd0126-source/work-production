@@ -1,0 +1,6 @@
+Traceback (most recent call last):
+  File "C:\Users\sle\Desktop\필수파일\s7계획서\S7_Automation\app.py", line 439, in worker
+    answer=run(*args,sources=sources,progress=self.report)
+  File "C:\Users\sle\Desktop\필수파일\s7계획서\S7_Automation\excel_io.py", line 265, in run
+    raise ValueError(f"재고 검산 불일치: H{r['row']}, 예상 {expected}, Excel {v[0]}")
+ValueError: 재고 검산 불일치: H4546, 예상 0.0, Excel -2146826273
