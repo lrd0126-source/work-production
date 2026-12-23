@@ -36,17 +36,10 @@ def rate(value):
 def valid_part(p):
     return bool(re.search(r'[A-Z]', p) and re.search(r'\d', p))
 
-def enrich_model(raw, models, reference, overrides, excluded_parts=None):
-    """Return the MODEL rows to use, cells to write, and exceptions to report."""
-    excluded = {part(p) for p in (DEFAULT_EXCLUDED_PARTS if excluded_parts is None else excluded_parts)}
-    fixed = {part(p): rate(v) for p, v in overrides.items()}
-    model_rows = [list(row) for row in models]
-    model_index = {}
-    for i, row in enumerate(model_rows):
-        model_index.setdefault(part(row[0]), []).append(i)
+def reference_rates(reference):
     references = {}
     for row in reference:
-        p, value = part(row[0]), row[3]  # B열 품번, E열 SL 점유율
+        p, value = part(row[0]), row[3]  # 마감시트에서 정리한 품번과 비율
         if not valid_part(p) or missing(value):
             continue
         try:
@@ -55,6 +48,17 @@ def enrich_model(raw, models, reference, overrides, excluded_parts=None):
             continue
         if ratio >= 0:
             references.setdefault(p, set()).add(ratio)
+    return references
+
+def enrich_model(raw, models, reference, overrides, excluded_parts=None):
+    """Return the MODEL rows to use, cells to write, and exceptions to report."""
+    excluded = {part(p) for p in (DEFAULT_EXCLUDED_PARTS if excluded_parts is None else excluded_parts)}
+    fixed = {part(p): rate(v) for p, v in overrides.items()}
+    model_rows = [list(row) for row in models]
+    model_index = {}
+    for i, row in enumerate(model_rows):
+        model_index.setdefault(part(row[0]), []).append(i)
+    references = reference_rates(reference)
     changes, warnings = [], []
     for p in dict.fromkeys(part(row[1]) for row in raw):
         if not valid_part(p) or p in excluded:
@@ -174,3 +178,33 @@ def formulas(count):
         weighted.append(tuple(f'={c}{r}*D{r}' for c in 'EFG'))
         comparison.append((f'=IFERROR(I{r}/H{r},0)',))
     return tuple(weighted), tuple(comparison)
+
+
+def rate_differences(raw, models, reference, overrides, excluded=None):
+    """Compare only unambiguous registered rates used by this plan."""
+    skip = {part(p) for p in (DEFAULT_EXCLUDED_PARTS if excluded is None else excluded)}
+    skip.update(part(p) for p in overrides)
+    active = {part(row[1]) for row in raw} - skip
+    refs = reference_rates(reference)
+    current = {}
+    for row in models:
+        p = part(row[0])
+        if p in active and not missing(row[3]):
+            current.setdefault(p, set()).add(rate(row[3]))
+    differences = {}
+    for p, values in current.items():
+        if len(values) == 1 and len(refs.get(p, ())) == 1:
+            old, new = next(iter(values)), next(iter(refs[p]))
+            if not math.isclose(old, new, abs_tol=1e-12):
+                differences[p] = (old, new)
+    return differences
+
+
+def apply_selected(models, differences, selected):
+    changes = []
+    for idx, row in enumerate(models, 2):
+        p = part(row[0])
+        if p in selected and p in differences and not missing(row[3]):
+            row[3] = differences[p][1]
+            changes.append((idx, p, row[3], False))
+    return changes
