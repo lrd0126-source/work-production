@@ -10,6 +10,32 @@ from weekly_input import import_plan
 
 
 class WasherTests(unittest.TestCase):
+    def test_first_launch_downloads(self):
+        with TemporaryDirectory() as tmp, patch.object(Path, 'home', return_value=Path(tmp)):
+            downloads = Path(tmp) / 'Downloads'
+            template = Path(tmp) / '물동 원본파일(발주비율)★.xlsx'
+            template.touch()
+            source = downloads / '세탁기물동_자동작성' / template.name
+            source.parent.mkdir(parents=True)
+            source.touch()
+            plan = downloads / 'Week_Plan_List.xls'
+            plan.touch()
+            for saved in ({}, {'source':str(template), 'plan':str(template)}):
+                self.assertEqual(reference_path.startup_paths(template, saved), (source, str(plan)))
+
+    def test_missing_standard_paths(self):
+        with TemporaryDirectory() as tmp, patch.object(Path, 'home', return_value=Path(tmp)):
+            template = Path(tmp) / '양식.xlsx'
+            template.touch()
+            previous = Path(tmp) / '수정양식.xlsx'
+            previous.touch()
+            downloads = Path(tmp) / 'Downloads'
+            downloads.mkdir()
+            (downloads / 'Week_Plan_List (1).xls').touch()
+            self.assertEqual(reference_path.startup_paths(template, {}), (template, ''))
+            saved = {'source':str(previous), 'plan':str(downloads / '다른계획.xls')}
+            self.assertEqual(reference_path.startup_paths(template, saved), (previous, saved['plan']))
+
     def test_discovery(self):
         with TemporaryDirectory() as folder:
             for name in ('세테 마감(1231).xls', '세테 마감(0102).xls', '26년직거래 마감 - 1231.xls',

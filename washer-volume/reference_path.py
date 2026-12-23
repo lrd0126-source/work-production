@@ -113,3 +113,17 @@ def closing_files(folder, today=None):
         if key not in latest or candidate > latest[key]:
             latest[key] = candidate
     return [latest[k][2] for k in sorted(latest)]
+
+
+def startup_paths(template, saved):
+    """Prefer the two standard Downloads paths over previously saved selections."""
+    downloads = Path.home() / 'Downloads'
+    source = downloads / '세탁기물동_자동작성' / template.name
+    if not source.is_file():
+        previous = Path(saved.get('source', ''))
+        source = previous if previous.is_file() else template
+
+    plan = downloads / 'Week_Plan_List.xls'
+    # Keep an unavailable saved path visible so a missing plan cannot silently
+    # switch an existing workflow to the template's embedded data.
+    return source, str(plan) if plan.is_file() else saved.get('plan', '')

@@ -14,7 +14,7 @@ BASE = Path(__file__).resolve().parent
 DEFAULT_SOURCE = BASE / '물동 원본파일(발주비율)★.xlsx'
 from closing import read_closings
 
-from reference_path import load_inputs, save_inputs, find_closing_dir, closing_files
+from reference_path import load_inputs, save_inputs, find_closing_dir, closing_files, startup_paths
 from core import rate_differences, apply_selected
 from weekly_input import find_sheet, import_plan
 from review import review_rates
@@ -192,14 +192,15 @@ class App:
         saved = load_inputs()
         self.reference = tk.StringVar(value=saved.get('folder') or find_closing_dir() or '')
         self.files = ()
-        self.plan = tk.StringVar(value=saved.get('plan', ''))
+        source, plan = startup_paths(DEFAULT_SOURCE, saved)
+        self.plan = tk.StringVar(value=plan)
         self.review = tk.BooleanVar(value=True)
-        if saved.get('source') or DEFAULT_SOURCE.is_file():
-            self.set_source(Path(saved.get('source') or DEFAULT_SOURCE))
+        if source.is_file():
+            self.set_source(source)
         frame = ttk.Frame(root, padding=20)
         frame.pack(fill='both', expand=True)
         ttk.Label(frame, text='세탁기 물동 자동작성', font=('맑은 고딕', 17, 'bold')).pack(anchor='w')
-        ttk.Label(frame, text='파일을 원래 위치에서 선택하세요. 작성 성공 후 입력 경로를 기억합니다.').pack(anchor='w', pady=(4,15))
+        ttk.Label(frame, text='다운로드 폴더에서 양식과 Week_Plan_List.xls를 먼저 찾습니다. 작성 전 경로를 확인하세요.').pack(anchor='w', pady=(4,15))
         for label, var, command in [('원본 양식',self.source,self.pick_source),('원본 계획서 (선택 · 비워두면 원본 양식의 Week_Plan_List 사용)',self.plan,self.pick_plan),('네이트온 받은 파일 폴더 · 최근 14일 내 담당자별 최신 마감 파일',self.reference,self.pick_reference),('결과 파일',self.output,self.pick_output)]:
             ttk.Label(frame,text=label).pack(anchor='w')
             line=ttk.Frame(frame);line.pack(fill='x',pady=(3,10))
