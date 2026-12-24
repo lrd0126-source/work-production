@@ -616,10 +616,13 @@ class App:
         sun = monday + dt.timedelta(days=6)
         self.lbl_week.configure(text=f"{mo}월 {n}주차 · W{E.iso_week(monday)} ({monday:%m/%d} ~ {sun:%m/%d})")
         if self.plan_erp and self.plan_erp.date_by_col:
-            ds = [self.plan_erp.date_by_col.get(i) for i in E.SUM_COLS]
+            scols = E.plan_sum_cols(self.plan_erp, monday)
+            ds = [self.plan_erp.date_by_col.get(i) for i in scols]
             ds = [d for d in ds if d]
             if ds:
-                self.lbl_period.configure(text=f"계획량(R열) = {ds[0]:%m/%d}~{ds[-1]:%m/%d} (Y~AE) × SL점유율")
+                col_a = E.get_column_letter(scols[0] + 1)
+                col_b = E.get_column_letter(scols[-1] + 1)
+                self.lbl_period.configure(text=f"계획량(R열) = {ds[0]:%m/%d}~{ds[-1]:%m/%d} ({col_a}~{col_b}) × SL점유율")
         for i, lb in enumerate(self.day_heads):
             d = monday + dt.timedelta(days=i)
             name = self.holidays.name(d)
@@ -660,11 +663,11 @@ class App:
     def targets(self):
         if not (self.master and self.plan_erp):
             return None
-        key = (id(self.plan_erp), self.master_key)
+        key = (id(self.plan_erp), self.master_key, self.monday)
         if key not in self.calc_cache:
             try:
                 self._apply_closing()
-                self.calc_cache[key] = self.master.compute(self.plan_erp)
+                self.calc_cache[key] = self.master.compute(self.plan_erp, monday=self.monday)
             except Exception as e:
                 self.log("※ 생산목표 계산 실패: " + str(e))
                 return None

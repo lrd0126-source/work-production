@@ -4,7 +4,7 @@
 
 매주 규칙
   [운영계획]  ERP계획(원본)에 ERP 일일생산계획 파일을 그대로 넣고
-              R열 = SUM(Y:AE) × 전체 발주비율 SL점유율
+              O열 = SL점유율, P열 = 대상 주 수~화(7일) 합계, R열 = P×O
               마스터시트(주간) D5 = 근무일이 더 많은 달 'N월 생산목표'
   [이슈 파일] '1월' 시트: 왼쪽(A~J)에 있던 지난 계획 → 오른쪽(L~V)으로 옮기고
               왼쪽에 이번 주 마스터시트(주간) 내용. 공휴일·회사 휴무일 요일은 빨간색
@@ -27,7 +27,7 @@ from openpyxl.utils import get_column_letter, column_index_from_string
 from openpyxl.styles import PatternFill, Font, Alignment
 from copy import copy
 
-VERSION = "2.1.2"
+VERSION = "2.1.3"
 
 DAY_NAMES = ["월", "화", "수", "목", "금", "토", "일"]
 HR_CHOICES = ["", "0HR", "2HR", "3HR", "4HR"]
@@ -865,10 +865,25 @@ def xl_value(v):
 # ──────────────────────────────────────────────────────────────
 # 5. 마스터 파일 (주간_월간_운영계획.xlsx)
 # ──────────────────────────────────────────────────────────────
-# ERP 원본에서 계획량(R열) = SUM(Y:AE) × SL점유율
-COL_Q = 16              # 총재고 (0부터 센 열 번호, Q열)
+# ERP 원본에서 계획량(R열) = 대상 주 수~화(7일) 합계(P열) × SL점유율(O열)
+COL_O = 14              # SL점유율 (0부터 센 열 번호, O열)
+COL_P = 15              # 주간 합계 (P열)
+COL_Q = 16              # 총재고 (Q열)
 COL_R = 17              # 계획량 (R열)
-SUM_COLS = range(24, 31)  # Y ~ AE
+SUM_COLS = range(24, 31)  # 기본값 Y ~ AE (날짜 헤더 없을 때만 폴백)
+
+
+def plan_sum_cols(erp, monday=None):
+    """ERP 일일생산계획에서 대상 주 수요일(월+2)~다음 주 화요일(월+8) 7일 열 인덱스 반환"""
+    if erp is not None and getattr(erp, 'date_by_col', None):
+        mon = monday or target_monday(erp)
+        if mon is not None:
+            start = mon + dt.timedelta(days=2)
+            end = mon + dt.timedelta(days=8)
+            cols = sorted(c for c, d in erp.date_by_col.items() if start <= d <= end)
+            if cols:
+                return cols
+    return list(SUM_COLS)
 
 
 class Master:
@@ -1051,21 +1066,24 @@ class Master:
                 "capa": {"조립2반": ws["K16"].value, "검사반": ws["K17"].value}}
 
     # ── 계산 (엑셀 수식과 같은 결과) ──
-    def compute(self, erp):
+    def compute(self, erp, monday=None):
         warn = []
+        sum_cols = plan_sum_cols(erp, monday)
         sr, sq, sp = defaultdict(float), defaultdict(float), defaultdict(float)
         no_ratio = set()
         for rec in erp.part_rows():
             k = pn_key(rec["pn"])
             cells = rec["cells"]
-            p = sum(num(cells[i]) for i in SUM_COLS if i < len(cells))
+            p = sum(num(cells[i]) for i in sum_cols if i < len(cells))
+            is_stock_only = (norm(rec.get("line")) == "재고" and p == 0)
             info = self.ratio.get(k)
             o = num(info["share"]) if info else 0.0
-            if info is None:
+            if info is None and not is_stock_only:
                 no_ratio.add(rec["pn"])
             sr[k] += o * p
             sp[k] += p
-            sq[k] += num(cells[COL_Q]) if COL_Q < len(cells) else 0.0
+            q_val = rec["vals"].get("Q") if "Q" in rec.get("vals", {}) else (cells[COL_Q] if COL_Q < len(cells) else 0.0)
+            sq[k] += num(q_val)
         if self.share_missing:
             warn.append("'전체 발주비율' SL점유율을 못 읽은 품번(다른 파일 참조): " + ", ".join(self.share_missing[:10])
                         + " → 운영계획 파일을 엑셀로 한 번 열고 저장해 주세요.")
@@ -1107,7 +1125,7 @@ class Master:
             for col, v in vals.items():
                 ov[(S, col, r)] = v
         ev = FormulaEval(self.wf, self.wv, ov)
-        sum_dates = [erp.date_by_col.get(i) for i in SUM_COLS]
+        sum_dates = [erp.date_by_col.get(i) for i in sum_cols]
         sum_dates = [d for d in sum_dates if d]
         res = {
             "target": {"조립2반": num(ev.cell(MASTER_WEEK, "D", 6)),
@@ -1169,12 +1187,10 @@ class Master:
                 ws.cell(r, c).value = None
         hdr_src = ws.cell(2, 13)       # M2 (선적) 머리글 모양
         top_src = ws.cell(1, 13)
-        # O, P열: ERP 원본의 필리핀/베트남 선적
-        for col, name in ((15, "필리핀"), (16, "베트남")):
-            ws.cell(1, col).value = name
-            ws.cell(2, col).value = "선적"
-            ws.cell(1, col)._style = copy(top_src._style)
-            ws.cell(2, col)._style = copy(hdr_src._style)
+        # O, P열 머리글은 비워둠 (O=SL점유율 VLOOKUP, P=수~화 7일 SUM 수식용)
+        for col in (COL_O + 1, COL_P + 1):
+            ws.cell(1, col).value = None
+            ws.cell(2, col).value = None
         # 날짜 머리글
         dcols = sorted(erp.date_by_col)
         date_style = ws.cell(2, 20)
@@ -1198,7 +1214,8 @@ class Master:
             ws.merge_cells(start_row=1, start_column=nc, end_row=2, end_column=nc)
 
         style_row = {c: copy(ws.cell(3, c)._style) for c in range(1, max_c + 1) if ws.cell(3, c).has_style}
-        sum_a, sum_b = get_column_letter(SUM_COLS[0] + 1), get_column_letter(SUM_COLS[-1] + 1)
+        sum_cols = plan_sum_cols(erp, monday)
+        sum_a, sum_b = get_column_letter(sum_cols[0] + 1), get_column_letter(sum_cols[-1] + 1)
         for i, rec in enumerate(erp.rows):
             r = 3 + i
             cells = rec["cells"]
@@ -1211,8 +1228,13 @@ class Master:
                 if not cell.has_style and (j + 1) in style_row:
                     cell._style = copy(style_row[j + 1])
             if not rec["is_total"]:
-                ws.cell(r, COL_R + 1).value = (f"=SUM({sum_a}{r}:{sum_b}{r})"
-                                               f"*VLOOKUP(B{r},'{RATIO_SHEET}'!B:E,4,0)")  # 발주비율에 없으면 #N/A (일부러 에러로 표시)
+                p_sum = sum(num(cells[k]) for k in sum_cols if k < len(cells))
+                ws.cell(r, COL_O + 1).value = f"=VLOOKUP(B{r},'{RATIO_SHEET}'!B:E,4,0)"
+                ws.cell(r, COL_P + 1).value = f"=SUM({sum_a}{r}:{sum_b}{r})"
+                if norm(rec.get("line")) == "재고" and p_sum == 0:
+                    ws.cell(r, COL_R + 1).value = None
+                else:
+                    ws.cell(r, COL_R + 1).value = f"=P{r}*O{r}"
 
         # 마스터시트(주간)
         m = wb[MASTER_WEEK]
@@ -2082,7 +2104,7 @@ def run_all(*, master, plan_erp, monday, plan, weekly_capa, note, holidays,
         if ratio_rep["added"] and not do_master:
             warnings.append("'운영계획 파일 반영'을 꺼 두어서 추가한 발주비율은 파일에 저장되지 않아요.")
     log("생산목표 계산 중…")
-    res = master.compute(plan_erp)
+    res = master.compute(plan_erp, monday=monday)
     warnings += plan_erp.warnings + res["warnings"]
     if res.get("info"):
         log(res["info"])
