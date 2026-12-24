@@ -27,7 +27,7 @@ from openpyxl.utils import get_column_letter, column_index_from_string
 from openpyxl.styles import PatternFill, Font, Alignment
 from copy import copy
 
-VERSION = "2.1.3"
+VERSION = "2.1.5"
 
 DAY_NAMES = ["월", "화", "수", "목", "금", "토", "일"]
 HR_CHOICES = ["", "0HR", "2HR", "3HR", "4HR"]
@@ -1175,22 +1175,29 @@ class Master:
         ws = wb[ERP_SHEET]
         if erp.pn_col != 1:
             raise EngineError("ERP 파일의 P/NO가 B열이 아니에요. ERP에서 받은 파일 그대로인지 확인해 주세요.")
-        # 기존 내용 지우기
+        # 기존 내용 지우기 (날짜 영역, O~P 머리글, 3행 이하 병합 셀 모두 해제)
         for rng in list(ws.merged_cells.ranges):
-            if rng.min_row <= 2 and rng.max_col >= 20:
+            touches_dates = (rng.min_row <= 2 and rng.max_col >= 20)
+            touches_op = (rng.min_row <= 2 and rng.min_col <= COL_P + 1 and rng.max_col >= COL_O + 1)
+            in_data = (rng.max_row >= 3)
+            if touches_dates or touches_op or in_data:
                 ws.unmerge_cells(str(rng))
         max_c = max(ws.max_column, erp.width)
         for r in range(1, ws.max_row + 1):
             for c in range(1, max_c + 1):
                 if r <= 2 and c < 20:
                     continue
-                ws.cell(r, c).value = None
+                cell = ws.cell(r, c)
+                if not isinstance(cell, openpyxl.cell.cell.MergedCell):
+                    cell.value = None
         hdr_src = ws.cell(2, 13)       # M2 (선적) 머리글 모양
         top_src = ws.cell(1, 13)
         # O, P열 머리글은 비워둠 (O=SL점유율 VLOOKUP, P=수~화 7일 SUM 수식용)
         for col in (COL_O + 1, COL_P + 1):
-            ws.cell(1, col).value = None
-            ws.cell(2, col).value = None
+            for rr in (1, 2):
+                cell = ws.cell(rr, col)
+                if not isinstance(cell, openpyxl.cell.cell.MergedCell):
+                    cell.value = None
         # 날짜 머리글
         dcols = sorted(erp.date_by_col)
         date_style = ws.cell(2, 20)

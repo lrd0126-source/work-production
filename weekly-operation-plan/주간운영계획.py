@@ -339,6 +339,20 @@ class App:
             kind, erp = self._kind_of(p)
             if kind and kind not in found:
                 found[kind] = (p, erp)
+        # STK 통합 파일(예: PLAN_LIST(...)S2,S7,STK_DFZ.xls)에 생산계획 행이 들어 있고,
+        # 별도 비-STK 일일생산계획 파일이 없거나 더 예전 파일이면 통합 파일을 일일생산계획에도 사용
+        if "stock" in found:
+            sp, serp = found["stock"]
+            has_plan = any(E.norm(r.get("line")) != "재고" for r in serp.part_rows())
+            if has_plan:
+                if "plan" not in found:
+                    found["plan"] = (sp, serp)
+                else:
+                    pp, perp = found["plan"]
+                    sp_is_plan = os.path.basename(sp).lower().startswith("plan_list")
+                    pp_is_plan = os.path.basename(pp).lower().startswith("plan_list")
+                    if (sp_is_plan and not pp_is_plan) or (serp.first_date and perp.first_date and serp.first_date > perp.first_date):
+                        found["plan"] = (sp, serp)
         if "stock" in found:
             self._set_stock(found["stock"][0], found["stock"][1])
         if "inc" in found:
@@ -365,9 +379,6 @@ class App:
             return
         self.settings["download_dir"] = os.path.dirname(p)   # 다음부터 이 폴더에서 자동으로 찾기
         self._save_settings()
-        if kind == "plan" and "stk" in os.path.basename(p).lower():
-            if not messagebox.askyesno("확인", "파일 이름에 STK가 있어서 재고 파일 같아요.\n일일생산계획 칸에 넣을까요?"):
-                return
         try:
             if kind == "inc":
                 E.read_incoming(p)
@@ -376,7 +387,12 @@ class App:
             elif kind == "stock":
                 self._set_stock(p, E.load_erp(p))
             else:
-                self._set_plan(p, E.load_erp(p))
+                erp = E.load_erp(p)
+                has_plan = any(E.norm(r.get("line")) != "재고" for r in erp.part_rows())
+                if not has_plan and "stk" in os.path.basename(p).lower():
+                    if not messagebox.askyesno("확인", "생산계획 행이 없고 재고(STK)만 있는 파일 같아요.\n일일생산계획 칸에 넣을까요?"):
+                        return
+                self._set_plan(p, erp)
         except E.EngineError as e:
             messagebox.showerror("파일", str(e))
         except Exception as e:
